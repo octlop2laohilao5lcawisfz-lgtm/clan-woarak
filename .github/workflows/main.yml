@@ -1,0 +1,58 @@
+name: JXE Glory Bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+concurrency:
+  group: jxe-glory-bot
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    steps:
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install 7z
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+
+      - name: Download encrypted archive from Secret URL
+        env:
+          ARCHIVE_URL: ${{ secrets.ARCHIVE_URL }}
+        run: |
+          if [ -z "$ARCHIVE_URL" ]; then
+            echo "Error: ARCHIVE_URL secret is not set."
+            exit 1
+          fi
+          curl -fsSL -o clanCode.7z "$ARCHIVE_URL"
+
+      - name: Extract archive using Secret password
+        env:
+          ARCHIVE_PASSWORD: ${{ secrets.ARCHIVE_PASSWORD }}
+        run: |
+          if [ -z "$ARCHIVE_PASSWORD" ]; then
+            echo "Error: ARCHIVE_PASSWORD secret is not set."
+            exit 1
+          fi
+          7z x clanCode.7z -p"$ARCHIVE_PASSWORD" -y > /dev/null
+          rm -f clanCode.7z
+          test -f app.py
+          test -f requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip -q
+          pip install -r requirements.txt -q
+
+      - name: Run bot session
+        run: |
+          timeout 325m python app.py || true
