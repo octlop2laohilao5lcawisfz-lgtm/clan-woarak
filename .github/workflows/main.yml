@@ -10,7 +10,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 2
     permissions:
       actions: write
 
