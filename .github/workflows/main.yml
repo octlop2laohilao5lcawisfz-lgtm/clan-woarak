@@ -10,7 +10,9 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 50
+    permissions:
+      actions: write
 
     steps:
       - name: Set up Python 3.12
@@ -20,8 +22,10 @@ jobs:
 
       - name: Install 7z
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq p7zip-full
+          if ! command -v 7z >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq p7zip-full
+          fi
 
       - name: Download encrypted archive from Secret URL
         env:
@@ -52,5 +56,25 @@ jobs:
           pip install -r requirements.txt -q
 
       - name: Run bot session
+        id: run_bot
         run: |
-          timeout 325m python app.py || true
+          timeout 40m python -u app.py || true
+
+      - name: Trigger next 40m run
+        if: ${{ !cancelled() && steps.run_bot.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          WF="${GITHUB_WORKFLOW_REF#*workflows/}"
+          WF="${WF%%@*}"
+          REF="${GITHUB_REF_NAME:-main}"
+          echo "Dispatching next run: repo=$GITHUB_REPOSITORY workflow=$WF ref=$REF"
+          HTTP_CODE=$(curl -sS -o /tmp/dispatch_resp.txt -w "%{http_code}" -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$WF/dispatches" \
+            -d "{\"ref\":\"$REF\"}")
+          cat /tmp/dispatch_resp.txt || true
+          echo "HTTP status: $HTTP_CODE"
+          test "$HTTP_CODE" = "204"
