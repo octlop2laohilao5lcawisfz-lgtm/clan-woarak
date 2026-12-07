@@ -10,7 +10,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 50
     permissions:
       actions: write
 
@@ -58,7 +58,7 @@ jobs:
       - name: Run bot session
         id: run_bot
         run: |
-          timeout 40m python -u app.py || true
+          timeout 1m python -u app.py || true
 
       - name: Trigger next 40m run
         if: ${{ !cancelled() && steps.run_bot.outcome == 'success' }}
